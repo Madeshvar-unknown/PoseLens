@@ -1,0 +1,51 @@
+<resources>
+    <string name="app_name">PoseLens</string>
+
+    <!-- Permissions & Camera Setup -->
+    <string name="camera_permission_title">Camera Access Required</string>
+    <string name="camera_permission_body">PoseLens uses your camera to guide framing, match scenes to poses, and capture photos directly to your gallery—100% offline.</string>
+    <string name="camera_permission_grant">Enable Camera</string>
+    <string name="camera_permission_settings">Open Settings</string>
+    <string name="camera_unavailable">Camera hardware unavailable on this device.</string>
+
+    <!-- Top Controls & HUD -->
+    <string name="cd_flash_toggle">Toggle flash or screen fill light</string>
+    <string name="cd_aspect_ratio">Switch aspect ratio</string>
+    <string name="cd_coaching_toggle">Toggle dual coaching cues</string>
+    <string name="cd_auto_shutter_toggle">Toggle smart alignment auto-shutter</string>
+    <string name="cd_editorial_looks">Open editorial film looks</string>
+    <string name="cd_guide_mode">Switch between wireframe and ghost guide</string>
+    <string name="cd_flip_pose">Mirror pose horizontally</string>
+    <string name="cd_timer_toggle">Cycle countdown timer</string>
+    <string name="cd_camera_flip">Switch front and rear camera</string>
+    <string name="cd_pose_library">Open pose library drawer</string>
+    <string name="cd_gallery_thumb">Open latest captured photo</string>
+    <string name="cd_shutter_button">Capture photo</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_favorite_pose">Toggle favorite pose</string>
+    <string name="cd_shot_list">Open mini-session shot lists</string>
+    <string name="cd_guide_controls">Adjust guide opacity and transform</string>
+    <string name="cd_import_pose">Extract custom pose from gallery photo</string>
+
+    <!-- Coaching & Status -->
+    <string name="label_subject">SUBJECT</string>
+    <string name="label_photographer">SHOOTER</string>
+    <string name="label_scene_match">Auto-Match</string>
+    <string name="label_clean_mode">Clean</string>
+    <string name="label_wireframe">Wireframe</string>
+    <string name="label_ghost">Ghost</string>
+    <string name="label_auto_lock_ready">LOCKED</string>
+    <string name="label_holding_raw">RAW PREVIEW</string>
+    <string name="label_burst_capturing">CANDID CATCH</string>
+    <string name="label_saved_gallery">Saved to Gallery</string>
+    <string name="label_saved_dual">Saved Graded + Clean</string>
+    <string name="label_pose_library_title">Pose Library</string>
+    <string name="label_search_poses">Search poses, vibes, scenes…</string>
+    <string name="label_shot_lists_title">Mini-Session Packs</string>
+    <string name="label_editorial_looks_title">Editorial Looks</string>
+    <string name="label_auto_match_look">Auto-Match Look</string>
+    <string name="label_dual_save">Dual Save (Raw + Look)</string>
+    <string name="label_grain_halation">Grain &amp; Halation</string>
+    <string name="label_extract_custom_pose">Bring Your Own Reference</string>
+    <string name="label_thermal_standby">Standby — Tap to resume tracking</string>
+</resources>

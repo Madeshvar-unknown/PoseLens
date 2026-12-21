@@ -1,0 +1,6 @@
+{
+  "name": "PoseLens",
+  "description": "Minimalist situational pose camera with real-time scene matching, dual-sided coaching, auto-shutter alignment, and editorial film looks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
