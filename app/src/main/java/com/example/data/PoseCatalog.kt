@@ -1680,7 +1680,10 @@ object PoseCatalog {
     )
 
     val poses: List<PoseItem> = rawPoses.map { pose ->
-        pose.copy(samplePhotoRes = resolveSamplePhotoRes(pose))
+        pose.copy(
+            samplePhotoRes = resolveSamplePhotoRes(pose),
+            vectorSpec = ReferenceContours.forPose(pose.id, pose.vectorSpec)
+        )
     }
 
     private fun resolveSamplePhotoRes(pose: PoseItem): Int = when (pose.id) {

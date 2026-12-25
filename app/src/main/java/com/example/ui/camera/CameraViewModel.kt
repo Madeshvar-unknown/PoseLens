@@ -75,7 +75,7 @@ data class CameraUiState(
 
     // Editorial Look Engine
     val looks: List<EditorialLook> = EditorialLookCatalog.looks,
-    val selectedLookId: String = "true_neutral",
+    val selectedLookId: String = EditorialLookCatalog.NATURAL_COLOR,
     val lookIntensity: Float = 0.85f,
     val autoMatchLook: Boolean = false,
     val grainHalationEnabled: Boolean = false,

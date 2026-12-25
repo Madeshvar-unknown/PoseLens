@@ -21,6 +21,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import com.example.model.AspectRatioMode
 import com.example.model.EditorialLook
+import com.example.model.EditorialLookCatalog
 import com.example.model.NormalizedPoint
 import com.example.model.PoseStroke
 import com.example.model.PoseVectorSpec
@@ -40,6 +41,7 @@ import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.min
 import kotlin.random.Random
 
@@ -102,29 +104,22 @@ object PhotoCapturePipeline {
         mirrorHorizontally: Boolean,
         frameCount: Int = 3
     ): Pair<Bitmap?, Int> = withContext(Dispatchers.Default) {
-        val frames = mutableListOf<Bitmap>()
+        var winner: Bitmap? = null
+        var bestScore = -1f
+        var count = 0
         repeat(frameCount) { idx ->
-            val bmp = captureSingleFrame(imageCapture, executor, mirrorHorizontally)
-            if (bmp != null) frames += bmp
+            captureSingleFrame(imageCapture, executor, mirrorHorizontally)?.let { frame ->
+                count++
+                val score = evaluateSharpnessAndEyeClarity(frame)
+                if (score > bestScore) {
+                    winner?.recycle()
+                    winner = frame
+                    bestScore = score
+                } else frame.recycle()
+            }
             if (idx < frameCount - 1) delay(120L)
         }
-        if (frames.isEmpty()) return@withContext null to 0
-        if (frames.size == 1) return@withContext frames.first() to 1
-
-        var bestIndex = 0
-        var bestScore = -1f
-        frames.forEachIndexed { idx, bmp ->
-            val score = evaluateSharpnessAndEyeClarity(bmp)
-            if (score > bestScore) {
-                bestScore = score
-                bestIndex = idx
-            }
-        }
-        val winner = frames[bestIndex]
-        frames.forEachIndexed { idx, bmp ->
-            if (idx != bestIndex) bmp.recycle()
-        }
-        winner to frames.size
+        winner to count
     }
 
     /**
@@ -143,7 +138,7 @@ object PhotoCapturePipeline {
         dualSaveEnabled: Boolean,
         burstFramesEvaluated: Int = 1
     ): CaptureResult = withContext(Dispatchers.IO) {
-        val cropped = cropToAspectRatio(sourceBitmap, aspectRatio.ratio)
+        val cropped = cropToAspectRatio(sourceBitmap, aspectRatio)
         if (cropped !== sourceBitmap) {
             sourceBitmap.recycle()
         }
@@ -327,16 +322,11 @@ object PhotoCapturePipeline {
             val bytes = ByteArray(buffer.remaining())
             buffer.get(bytes)
 
-            // Guard against OOM on 48MP/50MP sensors by capping long edge cleanly around 3072px
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
-            var sampleSize = 1
-            val maxDim = max(boundsOpts.outWidth, boundsOpts.outHeight)
-            while (maxDim / sampleSize > 3072) {
-                sampleSize *= 2
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = captureSampleSize(bounds.outWidth, bounds.outHeight, Runtime.getRuntime().maxMemory())
             }
-
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts) ?: return null
             val rotation = image.imageInfo.rotationDegrees
             if (rotation == 0 && !mirrorHorizontally) return decoded
@@ -353,7 +343,17 @@ object PhotoCapturePipeline {
         }
     }
 
-    private fun cropToAspectRatio(src: Bitmap, targetRatio: Float): Bitmap {
+    // Budget for a burst winner, a decoded frame and its rotated copy plus
+    // JPEG data and UI. Keep normal 12 MP captures intact on 256 MB heaps.
+    internal fun captureSampleSize(width: Int, height: Int, heapBytes: Long): Int {
+        val budget = min(16_000_000L, heapBytes / 20)
+        var sample = 1
+        while ((width / sample).toLong() * (height / sample) > budget) sample *= 2
+        return sample
+    }
+
+    internal fun cropToAspectRatio(src: Bitmap, mode: AspectRatioMode): Bitmap {
+        val targetRatio = if (src.width > src.height) 1f / mode.ratio else mode.ratio
         val w = src.width
         val h = src.height
         val currentRatio = w.toFloat() / h.toFloat()
@@ -373,7 +373,7 @@ object PhotoCapturePipeline {
         return Bitmap.createBitmap(src, x, y, cropW, cropH)
     }
 
-    private fun applyEditorialLook(
+    internal fun applyEditorialLook(
         src: Bitmap,
         look: EditorialLook,
         intensity: Float,
@@ -384,16 +384,18 @@ object PhotoCapturePipeline {
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
 
+        val natural = look.id == EditorialLookCatalog.NATURAL_COLOR
         // 1. Unified ColorMatrix (Editorial Look + WB Warmth + HDR highlight shoulder)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val cm = CameraImagingEngine.buildUnifiedColorMatrix(
             look = look,
             lookIntensity = intensity,
             wbWarmthShift = wbWarmthShift,
-            softwareHdrHighlightProtect = softwareHdrHighlightProtect
+            softwareHdrHighlightProtect = softwareHdrHighlightProtect && !natural
         )
         paint.colorFilter = ColorMatrixColorFilter(cm)
         canvas.drawBitmap(src, 0f, 0f, paint)
+        if (natural) applyNaturalContrast(out, intensity, softwareHdrHighlightProtect)
 
         // 2. Subtle Halation highlight bloom (warm screen-like edge glow)
         val halationAmt = if (enableGrainAndHalation) max(look.defaultHalation, 0.16f) else look.defaultHalation * 0.45f
@@ -452,6 +454,30 @@ object PhotoCapturePipeline {
         return out
     }
 
+    // Smooth S curve with fixed black and white endpoints. Taper the
+    // upper midtones in backlit scenes without lifting the black point.
+    internal fun naturalCurve(intensity: Float, protectHighlights: Boolean) = IntArray(256) { code ->
+        val x = code / 255f
+        val contrast = 0.32f * intensity.coerceIn(0f, 1f) * (2f * x - 1f)
+        val shoulder = if (protectHighlights) 0.41f * x * x else 0f
+        (code + 255f * x * (1f - x) * (contrast - shoulder)).roundToInt().coerceIn(0, 255)
+    }
+
+    private fun applyNaturalContrast(bitmap: Bitmap, intensity: Float, protectHighlights: Boolean) {
+        val lut = naturalCurve(intensity, protectHighlights)
+        val width = bitmap.width
+        val rows = IntArray(width * 32)
+        for (y in 0 until bitmap.height step 32) {
+            val height = min(32, bitmap.height - y)
+            bitmap.getPixels(rows, 0, width, 0, y, width, height)
+            for (i in 0 until width * height) {
+                val c = rows[i]
+                rows[i] = Color.rgb(lut[Color.red(c)], lut[Color.green(c)], lut[Color.blue(c)])
+            }
+            bitmap.setPixels(rows, 0, width, 0, y, width, height)
+        }
+    }
+
     private fun evaluateSharpnessAndEyeClarity(bmp: Bitmap): Float {
         // Evaluate Laplacian high-frequency variance in upper-middle facial zone
         val sampleW = 64
@@ -499,7 +525,7 @@ object PhotoCapturePipeline {
                 val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                     ?: return null
                 context.contentResolver.openOutputStream(uri)?.use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 97, out)
                 }
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
@@ -510,7 +536,7 @@ object PhotoCapturePipeline {
                 if (!dir.exists()) dir.mkdirs()
                 val file = File(dir, displayName)
                 FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 94, out)
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 97, out)
                 }
                 Uri.fromFile(file)
             }

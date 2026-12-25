@@ -1038,9 +1038,9 @@ fun FilmstripPoseScrubber(
     LazyRow(
         state = listState,
         modifier = modifier
-            .fillMaxWidth()
+            .width(248.dp)
             .alpha(hudAlpha),
-        contentPadding = PaddingValues(horizontal = 16.dp),
+        contentPadding = PaddingValues(0.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1056,7 +1056,7 @@ fun FilmstripPoseScrubber(
                     color = if (isSelected) CrispOffWhite else HudBorderSubtle
                 ),
                 modifier = Modifier
-                    .size(width = 52.dp, height = 68.dp)
+                    .size(width = 56.dp, height = 68.dp)
                     .testTag("scrubber_clean_mode")
             ) {
                 Column(
@@ -1091,7 +1091,7 @@ fun FilmstripPoseScrubber(
                     color = if (isSceneMatchActive) ElectricLime else HudBorderSubtle
                 ),
                 modifier = Modifier
-                    .size(width = 52.dp, height = 68.dp)
+                    .size(width = 56.dp, height = 68.dp)
                     .testTag("auto_match_scene_chip")
             ) {
                 Column(
@@ -1120,7 +1120,7 @@ fun FilmstripPoseScrubber(
         itemsIndexed(poses, key = { _, pose -> pose.id }) { _, pose ->
             val isSelected = pose.id == selectedPoseId
             val cardScale by animateFloatAsState(
-                targetValue = if (isSelected) 1.05f else 0.95f,
+                targetValue = if (isSelected) 1f else 0.95f,
                 animationSpec = spring(stiffness = Spring.StiffnessMedium),
                 label = "pose_card_scale"
             )

@@ -683,78 +683,39 @@ private fun PosePreviewDetailOverlay(
                     }
                 }
 
-                // Dual preview box: Sample Reference Photo + Detailed Fashion Wireframe Guide
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(195.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(ObsidianBlack)
-                    ) {
-                        val sampleRes = pose.samplePhotoRes
-                        if (sampleRes != null) {
-                            Image(
-                                painter = painterResource(id = sampleRes),
-                                contentDescription = pose.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                    for (showGuide in listOf(false, true)) {
+                        Column(Modifier.weight(1f)) {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(34.dp)
-                                    .align(Alignment.BottomCenter)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color.Transparent, ObsidianBlack.copy(alpha = 0.78f))
-                                        )
+                                Modifier.fillMaxWidth().aspectRatio(pose.vectorSpec.referenceAspect ?: 0.8f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (showGuide) Color(0xFFABA69F) else ObsidianBlack)
+                            ) {
+                                val res = pose.samplePhotoRes
+                                if (showGuide) {
+                                    CameraGuidePreview(pose, Modifier.fillMaxSize())
+                                } else if (res != null) {
+                                    Image(
+                                        painterResource(res), pose.title,
+                                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
                                     )
-                            )
-                        } else {
-                            PoseThumbnailVector(
-                                spec = pose.vectorSpec,
-                                tint = CrispOffWhite,
-                                guideMode = GuideMode.GHOST,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(10.dp)
+                                } else {
+                                    PoseThumbnailVector(
+                                        spec = pose.vectorSpec, guideMode = GuideMode.GHOST,
+                                        modifier = Modifier.fillMaxSize().padding(10.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (showGuide) "CAMERA GUIDE" else "SAMPLE PHOTO",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarmGrayMuted,
+                                modifier = Modifier.padding(top = 6.dp)
                             )
                         }
-                        Text(
-                            text = "SAMPLE PHOTO",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = CrispOffWhite,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(8.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(ObsidianBlack)
-                            .padding(10.dp)
-                    ) {
-                        PoseThumbnailVector(
-                            spec = pose.vectorSpec,
-                            tint = CrispOffWhite,
-                            guideMode = GuideMode.WIREFRAME,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Text(
-                            text = "OUTLINE GUIDE",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = WarmGrayMuted,
-                            modifier = Modifier.align(Alignment.BottomStart)
-                        )
                     }
                 }
 

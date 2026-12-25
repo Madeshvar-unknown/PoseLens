@@ -79,6 +79,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import com.example.ui.components.computeAspectFrame
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -209,6 +212,11 @@ fun CameraScreen(
     var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
     var cameraUnavailable by remember { mutableStateOf(false) }
 
+    val turns = uiState.sensorTelemetry.quarterTurns
+    LaunchedEffect(imageCaptureRef, turns) {
+        imageCaptureRef?.targetRotation = turns
+    }
+
     // Screen-fill flash peak burst overlay for front camera Soft Fill
     var frontFillBurstPeak by remember { mutableStateOf(false) }
 
@@ -290,10 +298,7 @@ fun CameraScreen(
 
             // Rock-solid non-ZSL ImageCapture (prevents ZslControlImpl & Gralloc3 unlock errors)
             val flashInt = mapCameraXFlashMode(uiState.flashMode, uiState.isFrontCamera)
-            val captureUseCase = CameraImagingEngine.buildOptimalImageCapture(
-                vendorExtensionActive = vendorHdrActive,
-                flashMode = flashInt
-            )
+            val captureUseCase = CameraImagingEngine.buildOptimalImageCapture(flashInt)
 
             cameraProvider.unbindAll()
             val finalCamera = try {
@@ -360,15 +365,35 @@ fun CameraScreen(
         )
     }
 
+    // Map the fitted guide's eye position into PreviewView coordinates.
+    fun meteringTarget(): Offset {
+        val state = viewModel.uiState.value
+        val spec = state.activePose?.vectorSpec ?: return Offset(0.5f, 0.5f)
+        val rotation = state.sensorTelemetry.quarterTurns
+        val ratio = if (rotation % 2 == 0) state.aspectRatio.ratio else 1f / state.aspectRatio.ratio
+        val aspect = spec.referenceAspect ?: ratio
+        val t = state.guideTransform
+        val x = (spec.targetCenterX - 0.5f) * minOf(1f, aspect / ratio) * t.scale *
+            (if (t.isMirrored) -1f else 1f) + t.offsetX
+        val y = (spec.eyeLineY - 0.5f) * minOf(1f, ratio / aspect) * t.scale + t.offsetY
+        return Offset(0.5f, 0.5f) + when (rotation) {
+            1 -> Offset(-y, x)
+            2 -> Offset(-x, -y)
+            3 -> Offset(y, -x)
+            else -> Offset(x, y)
+        }
+    }
+
     // Face-Weighted AE/AF Metering when pose changes
-    LaunchedEffect(boundCamera, previewViewRef, uiState.selectedPoseId) {
-        val pose = uiState.activePose ?: return@LaunchedEffect
+    LaunchedEffect(boundCamera, previewViewRef, uiState.selectedPoseId, turns, uiState.aspectRatio) {
+        if (uiState.activePose == null) return@LaunchedEffect
         delay(260L)
+        val eye = meteringTarget()
         CameraImagingEngine.triggerWeightedMetering(
             camera = boundCamera,
             previewView = previewViewRef,
-            xNormalized = pose.vectorSpec.targetCenterX,
-            yNormalized = pose.vectorSpec.eyeLineY,
+            xNormalized = eye.x,
+            yNormalized = eye.y,
             autoCancelSeconds = 6L
         )
     }
@@ -387,12 +412,12 @@ fun CameraScreen(
                             try {
                                 val st = viewModel.uiState.value
                                 if (st.flashMode == FlashModeOption.ON || st.flashMode == FlashModeOption.AUTO) {
-                                    val pose = st.activePose
+                                    val eye = meteringTarget()
                                     CameraImagingEngine.triggerWeightedMetering(
                                         camera = boundCamera,
                                         previewView = previewViewRef,
-                                        xNormalized = pose?.vectorSpec?.targetCenterX ?: 0.5f,
-                                        yNormalized = pose?.vectorSpec?.eyeLineY ?: 0.32f,
+                                        xNormalized = eye.x,
+                                        yNormalized = eye.y,
                                         autoCancelSeconds = 4L
                                     )
                                     delay(110L)
@@ -500,7 +525,9 @@ fun CameraScreen(
                 }
             )
         } else {
-            // 1. Live Full-Bleed CameraX PreviewView in PERFORMANCE (SurfaceView) mode
+            // Give CameraX the actual crop window. Filling the entire tall
+            // screen and adding a second crop would zoom the preview twice.
+            val frame = computeAspectFrame(Size(maxWidth.value, maxHeight.value), uiState.aspectRatio.ratio)
             Box(modifier = Modifier.fillMaxSize()) {
                 AndroidView(
                     factory = { ctx ->
@@ -510,7 +537,7 @@ fun CameraScreen(
                             previewViewRef = this
                         }
                     },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.offset(frame.left.dp, frame.top.dp).size(frame.width.dp, frame.height.dp)
                 )
 
                 if (lensSwitchVeilAlpha > 0.01f) {
@@ -566,7 +593,7 @@ fun CameraScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(uiState.selectedPoseId, uiState.isPoseLibraryOpen, uiState.isToolsTrayOpen, uiState.isLookStripOpen, uiState.isImagingControlsOpen) {
+                    .pointerInput(frame, uiState.selectedPoseId, uiState.isPoseLibraryOpen, uiState.isToolsTrayOpen, uiState.isLookStripOpen, uiState.isImagingControlsOpen) {
                         detectTapGestures(
                             onTap = { tapOffset ->
                                 viewModel.onUserInteraction()
@@ -578,8 +605,8 @@ fun CameraScreen(
                                     CameraImagingEngine.triggerWeightedMetering(
                                         camera = boundCamera,
                                         previewView = previewViewRef,
-                                        xNormalized = nx,
-                                        yNormalized = ny
+                                        xNormalized = (tapOffset.x - frame.left.dp.toPx()) / frame.width.dp.toPx(),
+                                        yNormalized = (tapOffset.y - frame.top.dp.toPx()) / frame.height.dp.toPx()
                                     )
                                     viewModel.onTapToFocus(nx, ny)
                                 }
@@ -598,11 +625,14 @@ fun CameraScreen(
                             }
                         )
                     }
-                    .pointerInput(uiState.selectedPoseId) {
+                    .pointerInput(uiState.selectedPoseId, turns, uiState.aspectRatio) {
                         if (uiState.selectedPoseId != null) {
                             detectTransformGestures { _, pan, zoom, _ ->
-                                val dx = pan.x / size.width.coerceAtLeast(1)
-                                val dy = pan.y / size.height.coerceAtLeast(1)
+                                val pixelFrame = computeAspectFrame(
+                                    Size(size.width.toFloat(), size.height.toFloat()),
+                                    uiState.aspectRatio.ratio
+                                )
+                                val (dx, dy) = pixelFrame.guidePan(pan, turns)
                                 if (abs(zoom - 1f) > 0.004f || abs(dx) > 0.002f || abs(dy) > 0.002f) {
                                     viewModel.updateGuideTransform(zoom, dx, dy)
                                 }

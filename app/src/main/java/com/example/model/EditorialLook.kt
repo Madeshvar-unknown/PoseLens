@@ -66,8 +66,20 @@ data class EditorialLook(
 }
 
 object EditorialLookCatalog {
+    const val NATURAL_COLOR = "natural_color"
+
     val looks: List<EditorialLook> = listOf(
         // Natural & Clean
+        EditorialLook(
+            id = NATURAL_COLOR,
+            name = "Natural Color",
+            shortCode = "NAT",
+            group = LookGroup.NATURAL,
+            description = "Gentle contrast and richer color with soft highlights",
+            swatchPrimary = Color(0xFFE4CEA8),
+            swatchSecondary = Color(0xFF587469),
+            saturation = 1.08f
+        ),
         EditorialLook(
             id = "true_neutral",
             name = "True Neutral",

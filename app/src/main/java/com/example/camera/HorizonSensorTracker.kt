@@ -82,19 +82,21 @@ class HorizonSensorTracker(context: Context) : SensorEventListener {
         if (now - lastEmitMs < 100L) return
 
         val rollRad = atan2(smoothX.toDouble(), smoothY.toDouble())
-        val rollDeg = (rollRad * 180.0 / PI).toFloat().coerceIn(-45f, 45f)
+        val angle = (rollRad * 180.0 / PI).toFloat()
 
         val xyMag = sqrt((smoothX * smoothX + smoothY * smoothY).toDouble())
         val pitchRad = atan2((-smoothZ).toDouble(), xyMag.coerceAtLeast(0.01))
         val pitchDeg = (pitchRad * 180.0 / PI).toFloat()
 
+        val prev = _telemetry.value
+        val turns = cameraQuarterTurns(angle, xyMag, prev.quarterTurns)
+        val rollDeg = relativeRoll(angle, turns)
         val isLevel = abs(rollDeg) <= 1.8f && abs(pitchDeg) < 62f
         val isSteady = prevMagDelta < 0.35f
         val isPointedAtGround = smoothZ > 7.8f && abs(smoothY) < 5.5f
 
-        val prev = _telemetry.value
-        val changedMeaningfully =
-            abs(rollDeg - prev.rollDegrees) >= 0.45f ||
+        val changedMeaningfully = turns != prev.quarterTurns ||
+                abs(rollDeg - prev.rollDegrees) >= 0.45f ||
                 abs(pitchDeg - prev.pitchDegrees) >= 1.2f ||
                 isLevel != prev.isLevel ||
                 isSteady != prev.isSteady ||
@@ -103,6 +105,7 @@ class HorizonSensorTracker(context: Context) : SensorEventListener {
         if (changedMeaningfully) {
             lastEmitMs = now
             _telemetry.value = SensorTelemetry(
+                quarterTurns = turns,
                 rollDegrees = rollDeg,
                 pitchDegrees = pitchDeg,
                 isLevel = isLevel,
@@ -114,3 +117,12 @@ class HorizonSensorTracker(context: Context) : SensorEventListener {
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 }
+
+// Keep the last orientation near face-up and give each boundary a 10-degree deadband.
+internal fun cameraQuarterTurns(angle: Float, gravityXY: Double, previous: Int): Int {
+    if (gravityXY < 3.0 || abs(relativeRoll(angle, previous)) < 50f) return previous
+    return ((angle + 405f) / 90f).toInt() % 4
+}
+
+internal fun relativeRoll(angle: Float, turns: Int): Float =
+    (angle - turns * 90f + 540f) % 360f - 180f

@@ -105,7 +105,8 @@ data class PoseVectorSpec(
     val targetCenterY: Float = 0.54f,
     val targetBoxWidth: Float = 0.42f,
     val targetBoxHeight: Float = 0.64f,
-    val lightingAngleDeg: Float = 35f
+    val lightingAngleDeg: Float = 35f,
+    val referenceAspect: Float? = null
 )
 
 @Immutable
@@ -164,6 +165,7 @@ data class SceneAnalysisSnapshot(
 
 @Immutable
 data class SensorTelemetry(
+    val quarterTurns: Int = 0,
     val rollDegrees: Float = 0f,
     val pitchDegrees: Float = 0f,
     val isLevel: Boolean = false,

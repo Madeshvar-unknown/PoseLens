@@ -8,34 +8,32 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.model.AspectRatioMode
 import com.example.model.GuideMode
@@ -52,13 +50,12 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * Clean, calm full-bleed viewfinder overlay rendering:
  * 1. Aspect-ratio framing crop mattes (4:5, 9:16, 3:4, 1:1) + whisper-thin 3x3 Rule-of-Thirds grid
- * 2. Photo Ghost Preview (translucent exact-pose photograph with pinch/drag/3D mirror)
+ * 2. Clipped reference subject with stronger photo opacity in Ghost mode
  * 3. Delicate fashion-illustration Wireframe Contour with smooth stroke-reveal & 3D flip
  * 4. Subtle Horizon Level bar (auto-fades unless tilting or snapping cleanly at 0 degrees)
  * 5. Optional Scene-Aware Radar pulse on manual scene match
@@ -131,43 +128,9 @@ fun ViewfinderGuideOverlay(
         label = "horizon_alpha"
     )
 
-    val density = LocalDensity.current
-
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val canvasWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val canvasHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val frameRect = computeAspectFrame(Size(canvasWidthPx, canvasHeightPx), aspectRatio.ratio)
-
-        // Layer 0 (Photo Ghost Mode): Semi-transparent sample reference photo inside aspect crop frame
-        val sampleRes = pose?.samplePhotoRes
-        if (pose != null && guideMode == GuideMode.GHOST && sampleRes != null) {
-            val frameWidthDp = with(density) { frameRect.width.toDp() }
-            val frameHeightDp = with(density) { frameRect.height.toDp() }
-            Box(
-                modifier = Modifier
-                    .offset { IntOffset(frameRect.left.roundToInt(), frameRect.top.roundToInt()) }
-                    .size(width = frameWidthDp, height = frameHeightDp)
-                    .clipToBounds()
-            ) {
-                Image(
-                    painter = painterResource(id = sampleRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = (transform.opacity * 0.72f * strokeReveal.value).coerceIn(0.06f, 0.68f)
-                            rotationY = mirrorRotationY
-                            scaleX = transform.scale
-                            scaleY = transform.scale
-                            translationX = (if (transform.isMirrored) -transform.offsetX else transform.offsetX) * frameRect.width
-                            translationY = transform.offsetY * frameRect.height
-                            cameraDistance = 14f * density.density
-                        }
-                )
-            }
-        }
-
+    val turns = sensorTelemetry.quarterTurns
+    val sideways = turns % 2 == 1
+    Box(modifier = modifier.fillMaxSize()) {
         // Layer 1: Aspect Ratio Crop Matte + Clean 3x3 Rule-of-Thirds Grid + Minimal Horizon + Radar
         Canvas(modifier = Modifier.fillMaxSize()) {
             val rect = computeAspectFrame(size, aspectRatio.ratio)
@@ -179,12 +142,14 @@ fun ViewfinderGuideOverlay(
             }
 
             if (horizonAlpha > 0.02f) {
-                drawHorizonLevel(
-                    center = Offset(rect.center.x, rect.center.y),
-                    rollDegrees = horizonAngle,
-                    isLevel = sensorTelemetry.isLevel,
-                    color = horizonColor.copy(alpha = horizonAlpha)
-                )
+                rotate(turns * 90f, rect.center) {
+                    drawHorizonLevel(
+                        center = Offset(rect.center.x, rect.center.y),
+                        rollDegrees = horizonAngle,
+                        isLevel = sensorTelemetry.isLevel,
+                        color = horizonColor.copy(alpha = horizonAlpha)
+                    )
+                }
             }
 
             val rp = radarProgress.value
@@ -216,34 +181,67 @@ fun ViewfinderGuideOverlay(
 
         // Layer 2: Delicate Fashion-Illustration Pose Contour (supports 3D mirror flip & scale/pan)
         if (pose != null) {
-            val hasPhotoGhost = guideMode == GuideMode.GHOST && sampleRes != null
+            val spec = pose.vectorSpec
+            val photo = if (guideMode == GuideMode.GHOST) pose.samplePhotoRes?.let { painterResource(it) } else null
+            val reference = remember(spec) {
+                spec.referenceAspect?.let { ReferenceGuide(spec, it) }
+            }
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        rotationY = mirrorRotationY
+                        val center = computeAspectFrame(size, aspectRatio.ratio).center
+                        transformOrigin = TransformOrigin(0.5f, center.y / size.height.coerceAtLeast(1f))
+                        rotationY = if (sideways) 0f else mirrorRotationY
+                        rotationX = if (sideways) -mirrorRotationY else 0f
                         cameraDistance = 14f * this.density
                     }
             ) {
-                val rect = computeAspectFrame(size, aspectRatio.ratio)
-                drawPoseVectorSpec(
-                    spec = pose.vectorSpec,
-                    boundsLeft = rect.left,
-                    boundsTop = rect.top,
-                    boundsWidth = rect.width,
-                    boundsHeight = rect.height,
-                    guideMode = guideMode,
-                    suppressVectorGhostFill = hasPhotoGhost,
-                    color = CrispOffWhite,
-                    opacity = if (hasPhotoGhost) transform.opacity * 0.45f else transform.opacity,
-                    scale = transform.scale,
-                    offsetX = if (transform.isMirrored) -transform.offsetX else transform.offsetX,
-                    offsetY = transform.offsetY,
-                    revealFraction = strokeReveal.value,
-                    baseStrokeDp = 1.45f
-                )
+                val frame = computeAspectFrame(size, aspectRatio.ratio)
+                clipRect(frame.left, frame.top, frame.right, frame.bottom) {
+                    rotate(turns * 90f, frame.center) {
+                        val rect = frame.oriented(turns)
+                        // Both layers mirror together. Keep pan in screen coordinates.
+                        val panX = if (transform.isMirrored) -transform.offsetX else transform.offsetX
+                        if (reference != null) {
+                            drawReferenceGuide(reference, photo, rect, transform, panX, guideMode, strokeReveal.value)
+                        } else {
+                            drawPoseVectorSpec(
+                                spec = pose.vectorSpec,
+                                boundsLeft = rect.left,
+                                boundsTop = rect.top,
+                                boundsWidth = rect.width,
+                                boundsHeight = rect.height,
+                                guideMode = guideMode,
+                                color = CrispOffWhite,
+                                opacity = transform.opacity,
+                                scale = transform.scale,
+                                offsetX = panX,
+                                offsetY = transform.offsetY,
+                                revealFraction = strokeReveal.value,
+                                baseStrokeDp = 1.45f
+                            )
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+internal fun CameraGuidePreview(pose: PoseItem, modifier: Modifier = Modifier) {
+    val aspect = pose.vectorSpec.referenceAspect
+    if (aspect == null) {
+        PoseThumbnailVector(pose.vectorSpec, modifier = modifier)
+        return
+    }
+    val guide = remember(pose.vectorSpec) { ReferenceGuide(pose.vectorSpec, aspect) }
+    Canvas(modifier) {
+        drawReferenceGuide(
+            guide, null, FrameRect(0f, 0f, size.width, size.height),
+            GuideTransform(), 0f, GuideMode.WIREFRAME, 1f
+        )
     }
 }
 
@@ -266,7 +264,6 @@ fun PoseThumbnailVector(
             boundsWidth = size.width,
             boundsHeight = size.height,
             guideMode = guideMode,
-            suppressVectorGhostFill = false,
             color = tint,
             opacity = 0.94f,
             scale = 1f,
@@ -278,21 +275,32 @@ fun PoseThumbnailVector(
     }
 }
 
-private data class FrameRect(
+internal data class FrameRect(
     val left: Float,
     val top: Float,
     val width: Float,
     val height: Float
 ) {
+    fun guidePan(pan: Offset, turns: Int): Offset {
+        val x = pan.x / width
+        val y = pan.y / height
+        return when (turns) {
+            1 -> Offset(y, -x)
+            2 -> Offset(-x, -y)
+            3 -> Offset(-y, x)
+            else -> Offset(x, y)
+        }
+    }
+
+    fun oriented(turns: Int): FrameRect = if (turns % 2 == 0) this else
+        FrameRect(center.x - height / 2, center.y - width / 2, height, width)
+
     val right: Float get() = left + width
     val bottom: Float get() = top + height
     val center: Offset get() = Offset(left + width * 0.5f, top + height * 0.5f)
 }
 
-private fun computeAspectFrame(canvasSize: Size, targetRatio: Float): FrameRect {
-    if (targetRatio <= 9f / 16f + 0.02f) {
-        return FrameRect(0f, 0f, canvasSize.width, canvasSize.height)
-    }
+internal fun computeAspectFrame(canvasSize: Size, targetRatio: Float): FrameRect {
     val w = canvasSize.width
     val h = canvasSize.height
     val currentRatio = w / h.coerceAtLeast(1f)
@@ -422,6 +430,77 @@ private fun DrawScope.drawHorizonLevel(
     }
 }
 
+// Build once per pose, in photo coordinates. The same closed paths clip the
+// photograph and draw its border, including gaps between limbs and bag straps.
+internal class ReferenceGuide(spec: PoseVectorSpec, aspect: Float) {
+    val size = Size(720f * aspect, 720f)
+    // The approved reference preview uses this neutral base. Keep it inside
+    // the silhouette so scene colors cannot overpower the subject.
+    val backing = Brush.linearGradient(
+        0f to Color(0xFFAAA499), 0.66f to Color(0xFFC8C0B6), 1f to Color(0xFF958F87),
+        start = Offset.Zero, end = Offset(size.width, size.height)
+    )
+    val mask = Path().apply { fillType = PathFillType.EvenOdd }
+    val details = mutableMapOf<Float, Path>()
+
+    init {
+        for (stroke in spec.strokes) {
+            val path = smoothPath(stroke, { x, y -> Offset(x * size.width, y * size.height) }, 1f)
+            if (stroke.closed) mask.addPath(path)
+            else details.getOrPut(stroke.strokeWeight) { Path() }.addPath(path)
+        }
+    }
+}
+
+internal fun DrawScope.drawReferenceGuide(
+    guide: ReferenceGuide,
+    photo: Painter?,
+    frame: FrameRect,
+    transform: GuideTransform,
+    panX: Float,
+    mode: GuideMode,
+    reveal: Float
+) {
+    val zoom = min(frame.width / guide.size.width, frame.height / guide.size.height) * transform.scale
+    if (zoom <= 0f) return
+    val origin = frame.center + Offset(frame.width * panX, frame.height * transform.offsetY) -
+        Offset(guide.size.width, guide.size.height) * (zoom / 2f)
+    val opacity = transform.opacity * reveal
+    withTransform({
+        translate(origin.x, origin.y)
+        scale(zoom, zoom, Offset.Zero)
+    }) {
+        // Widths are measured in the source photo, just like the contours.
+        // This keeps the same line-to-face proportions in small previews
+        // and in the camera across screen densities and zoom levels.
+        fun stroke(weight: Float, path: Path) {
+            val width = if (mode == GuideMode.WIREFRAME) maxOf(1.3f, 2.04f * weight) else 2.04f * weight
+            val edge = if (weight < 0.6f) 0.81f else 1.33f
+            val alpha = (opacity * when {
+                weight >= 1f -> 1.28f
+                weight >= 0.6f -> 1.08f
+                else -> if (mode == GuideMode.WIREFRAME) 0.94f else 0.76f
+            }).coerceIn(0f, 1f)
+            drawPath(
+                path, ObsidianBlack.copy(alpha = alpha * 0.56f),
+                style = Stroke(width + edge, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            drawPath(
+                path, CrispOffWhite.copy(alpha = alpha),
+                style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+        clipPath(guide.mask) {
+            if (mode == GuideMode.GHOST && photo != null) {
+                drawRect(guide.backing, size = guide.size, alpha = opacity)
+                with(photo) { draw(guide.size, alpha = opacity * 0.94f) }
+            }
+            for ((weight, path) in guide.details) stroke(weight, path)
+        }
+        stroke(1.12f, guide.mask)
+    }
+}
+
 private fun DrawScope.drawPoseVectorSpec(
     spec: PoseVectorSpec,
     boundsLeft: Float,
@@ -429,7 +508,6 @@ private fun DrawScope.drawPoseVectorSpec(
     boundsWidth: Float,
     boundsHeight: Float,
     guideMode: GuideMode,
-    suppressVectorGhostFill: Boolean,
     color: Color,
     opacity: Float,
     scale: Float,
@@ -438,17 +516,21 @@ private fun DrawScope.drawPoseVectorSpec(
     revealFraction: Float,
     baseStrokeDp: Float
 ) {
+    // Keep thumbnails proportional to the same photo frame as the camera guide.
+    val aspect = spec.referenceAspect
+    val fitWidth = aspect?.let { min(boundsWidth, boundsHeight * it) } ?: boundsWidth
+    val fitHeight = aspect?.let { min(boundsHeight, boundsWidth / it) } ?: boundsHeight
     fun mapPt(nx: Float, ny: Float): Offset {
-        val sx = 0.5f + (nx - 0.5f) * scale + offsetX
-        val sy = 0.5f + (ny - 0.5f) * scale + offsetY
+        val sx = (nx - 0.5f) * scale * fitWidth
+        val sy = (ny - 0.5f) * scale * fitHeight
         return Offset(
-            x = boundsLeft + sx * boundsWidth,
-            y = boundsTop + sy * boundsHeight
+            x = boundsLeft + (0.5f + offsetX) * boundsWidth + sx,
+            y = boundsTop + (0.5f + offsetY) * boundsHeight + sy
         )
     }
 
     // Vector Ghost Fallback (used for custom extracted poses with no bundled sample photo)
-    if (guideMode == GuideMode.GHOST && !suppressVectorGhostFill && spec.ghostPolygons.isNotEmpty()) {
+    if (guideMode == GuideMode.GHOST && spec.ghostPolygons.isNotEmpty()) {
         val rad = spec.lightingAngleDeg * PI.toFloat() / 180f
         val start = Offset(
             boundsLeft + boundsWidth * (0.5f - 0.45f * cos(rad)),
@@ -485,6 +567,8 @@ private fun DrawScope.drawPoseVectorSpec(
     val totalStrokes = spec.strokes.size.coerceAtLeast(1)
     spec.strokes.forEachIndexed { idx, stroke ->
         if (stroke.points.size < 2) return@forEachIndexed
+        // Face and finger details merge into specks on small library tiles.
+        if (aspect != null && stroke.strokeWeight < 0.6f && fitHeight < 220.dp.toPx()) return@forEachIndexed
         val strokeStart = (idx.toFloat() / totalStrokes) * 0.42f
         val localReveal = ((revealFraction - strokeStart) / 0.58f).coerceIn(0f, 1f)
         if (localReveal <= 0.01f) return@forEachIndexed
@@ -519,13 +603,46 @@ private fun DrawScope.drawSmoothStroke(
     strokeWidthPx: Float,
     pathEffect: PathEffect?
 ) {
+    val path = smoothPath(stroke, mapPt, reveal)
+    if (pathEffect == null) {
+        // Keep the white contour readable over bright walls and clothing.
+        drawPath(
+            path, ObsidianBlack.copy(alpha = color.alpha * 0.44f),
+            style = Stroke(width = strokeWidthPx + 1.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+    drawPath(
+        path = path,
+        color = color,
+        style = Stroke(
+            width = strokeWidthPx,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+            pathEffect = pathEffect
+        )
+    )
+}
+
+private fun smoothPath(
+    stroke: PoseStroke,
+    mapPt: (Float, Float) -> Offset,
+    reveal: Float
+): Path {
     val mapped = stroke.points.map { mapPt(it.x, it.y) }
     val countToDraw = min(mapped.size, maxOf(2, (mapped.size * reveal).toInt() + 1))
 
     val path = Path()
-    path.moveTo(mapped[0].x, mapped[0].y)
-
-    if (countToDraw == 2) {
+    val closed = stroke.closed && reveal >= 0.96f && mapped.size >= 3
+    if (!closed) path.moveTo(mapped[0].x, mapped[0].y)
+    if (closed) {
+        val start = (mapped.last() + mapped.first()) * 0.5f
+        path.moveTo(start.x, start.y)
+        mapped.forEachIndexed { i, p ->
+            val mid = (p + mapped[(i + 1) % mapped.size]) * 0.5f
+            path.quadraticTo(p.x, p.y, mid.x, mid.y)
+        }
+        path.close()
+    } else if (countToDraw == 2) {
         val p0 = mapped[0]
         val p1 = mapped[1]
         val lx = p0.x + (p1.x - p0.x) * reveal
@@ -539,19 +656,6 @@ private fun DrawScope.drawSmoothStroke(
         }
         val last = mapped[countToDraw - 1]
         path.lineTo(last.x, last.y)
-        if (stroke.closed && reveal >= 0.96f) {
-            path.close()
-        }
     }
-
-    drawPath(
-        path = path,
-        color = color,
-        style = Stroke(
-            width = strokeWidthPx,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
-            pathEffect = pathEffect
-        )
-    )
+    return path
 }

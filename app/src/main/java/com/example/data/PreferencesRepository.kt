@@ -1,5 +1,6 @@
 package com.example.data
 
+import com.example.model.EditorialLookCatalog
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -33,7 +34,7 @@ data class PersistedSettings(
     val aspectRatio: AspectRatioMode = AspectRatioMode.PORTRAIT_4_5,
     val guideMode: GuideMode = GuideMode.WIREFRAME,
     val coachingEnabled: Boolean = false,
-    val selectedLookId: String = "true_neutral",
+    val selectedLookId: String = EditorialLookCatalog.NATURAL_COLOR,
     val lookIntensity: Float = 0.85f,
     val autoMatchLook: Boolean = false,
     val grainHalationEnabled: Boolean = false,
@@ -75,7 +76,7 @@ class PreferencesRepository(private val context: Context) {
                 GuideMode.entries.firstOrNull { it.name == name }
             } ?: GuideMode.WIREFRAME,
             coachingEnabled = prefs[Keys.COACHING_ENABLED] ?: false,
-            selectedLookId = prefs[Keys.SELECTED_LOOK_ID] ?: "true_neutral",
+            selectedLookId = prefs[Keys.SELECTED_LOOK_ID] ?: EditorialLookCatalog.NATURAL_COLOR,
             lookIntensity = prefs[Keys.LOOK_INTENSITY] ?: 0.85f,
             autoMatchLook = prefs[Keys.AUTO_MATCH_LOOK] ?: false,
             grainHalationEnabled = prefs[Keys.GRAIN_HALATION] ?: false,

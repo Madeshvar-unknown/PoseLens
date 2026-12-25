@@ -206,20 +206,12 @@ object CameraImagingEngine {
      * ring buffers (which trigger Gralloc3 unlock BAD_VALUE / Maximum image number reached on HALs).
      */
     @SuppressLint("UnsafeOptInUsageError")
-    fun buildOptimalImageCapture(
-        vendorExtensionActive: Boolean,
-        flashMode: Int
-    ): ImageCapture {
-        val captureMode = if (vendorExtensionActive) {
-            ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
-        } else {
-            ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
-        }
-        return ImageCapture.Builder()
-            .setCaptureMode(captureMode)
+    fun buildOptimalImageCapture(flashMode: Int): ImageCapture =
+        ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+            .setJpegQuality(97)
             .setFlashMode(flashMode)
             .build()
-    }
 
     /**
      * Applies hardware White Balance preset (and optional AWB Lock for consistent multi-shot sessions)
