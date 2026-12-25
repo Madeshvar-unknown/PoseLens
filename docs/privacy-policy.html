@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PoseLens — Privacy Policy</title>
+  <style>
+    :root {
+      --bg: #0c0c0e;
+      --card: #16161a;
+      --text: #f2f2f5;
+      --muted: #a6a6b3;
+      --accent: #e8e8ee;
+      --border: #2a2a32;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 2rem;
+      margin: 0 0 0.25rem;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 2rem;
+    }
+    .summary {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 2rem;
+    }
+    .summary strong { color: var(--accent); }
+    h2 {
+      font-size: 1.2rem;
+      margin-top: 2rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--border);
+    }
+    ul { padding-left: 1.25rem; }
+    li { margin-bottom: 0.45rem; }
+    code {
+      background: #222229;
+      padding: 0.12rem 0.38rem;
+      border-radius: 4px;
+      font-size: 0.9em;
+    }
+    a { color: #b8c7ff; }
+    footer {
+      margin-top: 3rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy Policy for PoseLens</h1>
+    <p class="meta">
+      Developer: <strong>DotwelLabs</strong> &middot;
+      Package ID: <code>com.dotwellabs.poselens</code> &middot;
+      Effective Date: December 25, 2026
+    </p>
+
+    <div class="summary">
+      <strong>Short version:</strong> PoseLens is a <strong>100% offline, on-device</strong> camera app.
+      It does <strong>not</strong> request the Android <code>INTERNET</code> permission, so it is technically
+      incapable of uploading your photos, telemetry, or personal data to any remote server.
+    </div>
+
+    <h2>1. Information We Collect</h2>
+    <p>
+      <strong>None.</strong> PoseLens does not collect, transmit, sell, or share any personal information,
+      device identifiers, location data, usage analytics, crash logs, or advertising IDs.
+    </p>
+
+    <h2>2. Permissions We Use (and Why)</h2>
+    <ul>
+      <li>
+        <strong>Camera (<code>android.permission.CAMERA</code>):</strong> Used solely to display the live
+        camera preview (via Android CameraX / Camera2), align on-device pose guides, and capture photos
+        when you press the shutter. Video frames are processed temporarily in device memory (RAM) for
+        real-time framing and are never transmitted or recorded to a server.
+      </li>
+      <li>
+        <strong>Vibrate (<code>android.permission.VIBRATE</code>):</strong> Used strictly for optional
+        haptic feedback on shutter release, alignment detents, and UI toggles.
+      </li>
+      <li>
+        <strong>No Network or Broad Storage Permissions:</strong> PoseLens does <strong>not</strong>
+        request <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>, <code>ACCESS_FINE_LOCATION</code>,
+        <code>READ_MEDIA_IMAGES</code>, or legacy external storage permissions.
+      </li>
+    </ul>
+
+    <h2>3. How Your Photos &amp; Settings Are Stored</h2>
+    <ul>
+      <li>
+        <strong>Captured Photos:</strong> Saved directly to your device's local gallery through Android's
+        scoped <code>MediaStore</code> API. DotwelLabs never sees or accesses your photos.
+      </li>
+      <li>
+        <strong>Custom Reference Poses:</strong> If you import a photo from your device gallery to extract
+        a custom pose guide, processing runs locally on your device using Android's system photo picker.
+      </li>
+      <li>
+        <strong>App Preferences:</strong> Your settings, favorite poses, custom guides, and mini-session
+        shot lists are stored locally inside the app's private sandbox using Jetpack <code>DataStore Preferences</code>.
+      </li>
+    </ul>
+
+    <h2>4. Third-Party Services, Ads &amp; Tracking</h2>
+    <p>
+      PoseLens contains <strong>no ads</strong>, <strong>no user accounts</strong>,
+      <strong>no cloud analytics</strong>, <strong>no third-party tracking SDKs</strong>, and
+      <strong>no server-side AI APIs</strong>. All pose guides, film looks, and rendering execute locally on your phone.
+    </p>
+
+    <h2>5. Data Retention &amp; Deletion</h2>
+    <p>
+      Because all data resides exclusively on your device, you have complete control over it:
+    </p>
+    <ul>
+      <li>Delete any captured photo directly from your device's Gallery app.</li>
+      <li>Clear app preferences and custom pose guides at any time via <em>Android Settings &rarr; Apps &rarr; PoseLens &rarr; Storage &rarr; Clear storage</em>, or by uninstalling the app.</li>
+    </ul>
+
+    <h2>6. Children's Privacy</h2>
+    <p>
+      PoseLens does not knowingly collect personal information from anyone, including children under 13,
+      because the app collects no personal data from any user.
+    </p>
+
+    <h2>7. Changes to This Policy</h2>
+    <p>
+      If future versions of PoseLens introduce optional cloud features, analytics, or network permissions,
+      we will update this Privacy Policy and the Google Play Data Safety declaration <strong>before</strong>
+      releasing that update.
+    </p>
+
+    <h2>8. Contact Us</h2>
+    <p>
+      If you have questions about this Privacy Policy or PoseLens, contact us at:<br>
+      <strong>Email:</strong> <a href="mailto:YOUR_SUPPORT_EMAIL@example.com">YOUR_SUPPORT_EMAIL@example.com</a><br>
+      <strong>Developer:</strong> DotwelLabs
+    </p>
+
+    <footer>
+      &copy; 2026 DotwelLabs. All rights reserved.
+    </footer>
+  </main>
+</body>
+</html>
